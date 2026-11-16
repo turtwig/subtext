@@ -290,9 +290,14 @@ impl<T> Dispatch<wl_keyboard::WlKeyboard, ()> for WindowState<T> {
                 key,
                 ..
             } => {
-                let pressed_state = match keystate {
-                    WEnum::Value(KeyState::Pressed) => ElementState::Pressed,
-                    WEnum::Value(KeyState::Released) => ElementState::Released,
+                // Version 10 added `repeated`. A compositor sends it only after
+                // advertising a repeat rate of 0, which means it owns repetition.
+                // Dropping that state leaves Return, arrows, and shortcuts stuck
+                // on the first press. Letters can still arrive through text-input.
+                let (pressed_state, repeated) = match keystate {
+                    WEnum::Value(KeyState::Pressed) => (ElementState::Pressed, false),
+                    WEnum::Value(KeyState::Released) => (ElementState::Released, false),
+                    WEnum::Value(KeyState::Repeated) => (ElementState::Pressed, true),
                     _ => {
                         return;
                     }
@@ -313,12 +318,21 @@ impl<T> Dispatch<wl_keyboard::WlKeyboard, ()> for WindowState<T> {
                     return;
                 };
                 if let Some(mut key_context) = keyboard_state.xkb_context.key_context() {
-                    let event = key_context.process_key_event(key, pressed_state, false);
+                    let event = key_context.process_key_event(key, pressed_state, repeated);
                     let event = DispatchMessageInner::KeyboardInput {
                         event,
                         is_synthetic: false,
                     };
                     state.message.push((surface_id, event));
+                }
+
+                if repeated {
+                    // The compositor is repeating. A local timer would double it.
+                    keyboard_state.current_repeat = None;
+                    if let Some(token) = keyboard_state.repeat_token.take() {
+                        state.to_remove_tokens.push(token);
+                    }
+                    return;
                 }
 
                 match pressed_state {

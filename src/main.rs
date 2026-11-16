@@ -75,11 +75,42 @@ fn client(command: ipc::Command) -> Result<(), ExitCode> {
     if ipc::send(command).is_ok() {
         return Ok(());
     }
+    // A daemon that accepts the socket but never answers is replaced. One
+    // that is still in its first seconds is left to finish starting.
+    if ipc::resident_is_settled() {
+        ipc::stop_resident();
+    }
+    start_daemon()?;
+    if wait_for_answer(command) {
+        return Ok(());
+    }
+    ipc::stop_resident();
+    start_daemon()?;
+    if wait_for_answer(command) {
+        return Ok(());
+    }
+    eprintln!("subtext: the drawer did not answer");
+    Err(ExitCode::from(1))
+}
+
+fn wait_for_answer(command: ipc::Command) -> bool {
+    for _ in 0..60 {
+        thread::sleep(Duration::from_millis(50));
+        match ipc::send(command) {
+            Ok(()) => return true,
+            Err(error) if error.kind() == io::ErrorKind::TimedOut => return false,
+            Err(_) => {}
+        }
+    }
+    false
+}
+
+fn start_daemon() -> Result<(), ExitCode> {
     let exe = std::env::current_exe().map_err(|error| {
         eprintln!("subtext: {error}");
         ExitCode::from(1)
     })?;
-    let _child = Command::new(exe)
+    Command::new(exe)
         .arg("--daemon")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -89,14 +120,7 @@ fn client(command: ipc::Command) -> Result<(), ExitCode> {
             eprintln!("subtext: could not start the drawer: {error}");
             ExitCode::from(1)
         })?;
-    for _ in 0..150 {
-        thread::sleep(Duration::from_millis(20));
-        if ipc::send(command).is_ok() {
-            return Ok(());
-        }
-    }
-    eprintln!("subtext: the drawer did not open a socket in time");
-    Err(ExitCode::from(1))
+    Ok(())
 }
 
 fn usage() {

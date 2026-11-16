@@ -3158,7 +3158,7 @@ impl<T: 'static> WindowState<T> {
                                 let event = key_context.process_key_event(
                                     repeat_keycode,
                                     pressed_state,
-                                    false,
+                                    true,
                                 );
                                 let event = DispatchMessageInner::KeyboardInput {
                                     event,

@@ -150,9 +150,20 @@ impl App {
 
     fn dispatch(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::Ipc(Command::Toggle) | Message::Toggle => self.toggle(),
-            Message::Ipc(Command::Show) | Message::Show => self.show(),
-            Message::Ipc(Command::Hide) | Message::Hide => self.hide(),
+            Message::Ipc(command) => {
+                // Answer the client only once this loop has the command. A
+                // daemon whose loop never reaches here is replaced on the
+                // next toggle.
+                crate::ipc::ack();
+                match command {
+                    Command::Toggle => self.toggle(),
+                    Command::Show => self.show(),
+                    Command::Hide => self.hide(),
+                }
+            }
+            Message::Toggle => self.toggle(),
+            Message::Show => self.show(),
+            Message::Hide => self.hide(),
             Message::Dismiss => {
                 if self.settings_window.is_some() {
                     self.close_settings()

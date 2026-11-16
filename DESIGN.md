@@ -6,7 +6,7 @@ The stack is Rust 2024, iced 0.14 with the tiny-skia renderer, and iced_layershe
 
 ## Process
 
-`subtext` with no arguments is the daemon. It binds `$XDG_RUNTIME_DIR/subtext.sock` and refuses to start when that socket is already taken. `subtext toggle`, `show`, and `hide` write that word to the socket and exit. If nothing is listening, the client starts the daemon and sends the command again.
+`subtext` with no arguments is the daemon. It binds `$XDG_RUNTIME_DIR/subtext.sock` and refuses to start when that socket is already taken. `subtext toggle`, `show`, and `hide` write that word to the socket and wait for `ok`. The daemon answers after its loop has taken the command. If a daemon that has already been up does not answer, the client stops it and starts another. If nothing is listening, the client starts the daemon and sends the command again.
 
 The daemon opens the layer surface immediately and leaves it parked off the anchor edge, so the first toggle is a slide rather than a first map.
 
